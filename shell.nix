@@ -24,32 +24,19 @@ let
     stdenv.cc.cc.lib
     stdenv.cc.libc
   ];
-
-  pythonPackages = with python.pkgs; [
-    pip
-    virtualenv
-    unicurses
-    gnureadline
-    pyopenssl
-    cython
-    cytoolz
-  ];
 in
 pkgs.mkShell {
-  packages =
-    with pkgs;
-    [
-      cowsay
-      gum
-      asciinema
-      asciinema-agg
-      poetry
-      python
-      osv-scanner
-      pythonManylinuxPackages.manylinux2014Package
-      cmake
-    ]
-    ++ pythonPackages;
+  packages = with pkgs; [
+    cowsay
+    gum
+    asciinema
+    asciinema-agg
+    poetry
+    python
+    osv-scanner
+    pythonManylinuxPackages.manylinux2014Package
+    cmake
+  ];
 
   NIX_LD = lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
   NIX_LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibraries;
