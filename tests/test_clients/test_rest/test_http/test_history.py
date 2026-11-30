@@ -7,6 +7,7 @@ from derive_py.data_types.generated_models import (
     DepositHistoryResult,
     InterestHistoryResult,
     OptionSettlementHistoryResponse,
+    PaginatedBlockTradesResult,
     PaginatedOrdersResult,
     PaginatedTradesResult,
     PerpSettlementHistoryResponse,
@@ -53,6 +54,11 @@ def test_history_orders(history_scope):
 def test_history_trades(history_scope):
     result = history_scope.history.trades()
     assert isinstance(result, PaginatedTradesResult)
+
+
+def test_history_block_trades(history_scope):
+    result = history_scope.history.block_trades()
+    assert isinstance(result, PaginatedBlockTradesResult)
 
 
 def test_history_subaccount_scope(client_admin_wallet):
