@@ -27,6 +27,7 @@ pkgs.mkShell {
     osv-scanner
     git
     curl
+    rsync
   ];
 
   NIX_LD = lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
