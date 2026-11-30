@@ -82,7 +82,11 @@ def settle(op_uuid: str, what: str) -> bool:
 
 # -- 1. Internal transfer: subaccount to subaccount, one owner --------------
 
-subaccounts = sorted(client.fetch_subaccounts(), key=balance, reverse=True)
+# A vault subaccount is never a valid transfer source, and nothing on a
+# subaccount marks it as one: the vaults this wallet curates are its vault
+# subaccounts, so they are left out.
+vault_ids = set(client.vaults.list_curated().subaccount_ids)
+subaccounts = sorted((s for s in client.fetch_subaccounts() if s.id not in vault_ids), key=balance, reverse=True)
 tradable = [s for s in subaccounts if s.risk_universe_id is not RiskUniverseID.FALLBACK]
 stranded = [s for s in subaccounts if s.risk_universe_id is RiskUniverseID.FALLBACK]
 
