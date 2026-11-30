@@ -8,7 +8,6 @@ let
 
   python = pkgs.python312;
   poetry = pkgs.poetry;
-  userShell = builtins.getEnv "SHELL";
 
   runtimeLibraries = with pkgs; [
     nss
@@ -69,15 +68,6 @@ pkgs.mkShell {
 
     export VIRTUAL_ENV="$venv"
     export PATH="$venv/bin:$PATH"
-
-    if [ -z "''${POETRY_RUN_SHELL_ACTIVE:-}" ]; then
-      export POETRY_RUN_SHELL_ACTIVE=1
-
-      user_shell="''${SHELL:-${pkgs.bashInteractive}/bin/bash}"
-
-      echo "Starting Poetry environment with $user_shell"
-      exec ${poetry}/bin/poetry run ${userShell}
-    fi
   '';
 }
 
