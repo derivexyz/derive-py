@@ -38,6 +38,9 @@ SYNC_METHODS = {
     "_sign_vault_action",
     "_sign_intent",
     "_sign_settle",
+    "_quote_details",
+    "_sign_quote",
+    "_sign_execution",
     "for_wallet",
     "for_subaccount",
 }

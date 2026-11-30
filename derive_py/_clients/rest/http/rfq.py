@@ -10,6 +10,7 @@ from derive_py._web3.action_signing import (
     RFQExecuteModuleData,
     RFQQuoteDetails,
     RFQQuoteModuleData,
+    SignedAction,
 )
 from derive_py.config import INT64_MAX
 from derive_py.data_types.generated_models import (
@@ -208,36 +209,8 @@ class RFQOperations:
 
         subaccount_id = self._subaccount.id
         legs = sort_by_instrument_name(legs)
-
-        module_address = self._subaccount._config.contracts.RFQ_MODULE
-
-        rfq_legs = []
-        for leg in legs:
-            instrument = self._subaccount.markets._get_cached_instrument(instrument_name=leg.instrument_name)
-            asset_address = instrument.base_asset_address
-            sub_id = int(instrument.base_asset_sub_id)
-
-            rfq_quote_details = RFQQuoteDetails(
-                instrument_name=leg.instrument_name,
-                direction=leg.direction.value,
-                asset_address=asset_address,
-                sub_id=sub_id,
-                price=leg.price,
-                amount=leg.amount,
-            )
-            rfq_legs.append(rfq_quote_details)
-
-        module_data = RFQQuoteModuleData(
-            global_direction=direction.value,
-            max_fee=max_fee,
-            legs=rfq_legs,
-        )
-
-        signed_action = self._subaccount.sign_action(
-            nonce=nonce,
-            module_address=module_address,
-            module_data=module_data,
-            signature_expiry_sec=signature_expiry_sec,
+        signed_action = self._sign_quote(
+            direction=direction, legs=legs, max_fee=max_fee, signature_expiry_sec=signature_expiry_sec, nonce=nonce
         )
 
         params = SendQuoteRequest(
@@ -371,36 +344,8 @@ class RFQOperations:
 
         subaccount_id = self._subaccount.id
         legs = sort_by_instrument_name(legs)
-
-        module_address = self._subaccount._config.contracts.RFQ_MODULE
-
-        quote_legs = []
-        for leg in legs:
-            instrument = self._subaccount.markets._get_cached_instrument(instrument_name=leg.instrument_name)
-            asset_address = instrument.base_asset_address
-            sub_id = int(instrument.base_asset_sub_id)
-
-            rfq_quote_details = RFQQuoteDetails(
-                instrument_name=leg.instrument_name,
-                direction=leg.direction.value,
-                asset_address=asset_address,
-                sub_id=sub_id,
-                price=leg.price,
-                amount=leg.amount,
-            )
-            quote_legs.append(rfq_quote_details)
-
-        module_data = RFQExecuteModuleData(
-            global_direction=direction.value,
-            max_fee=max_fee,
-            legs=quote_legs,
-        )
-
-        signed_action = self._subaccount.sign_action(
-            nonce=nonce,
-            module_address=module_address,
-            module_data=module_data,
-            signature_expiry_sec=signature_expiry_sec,
+        signed_action = self._sign_execution(
+            direction=direction, legs=legs, max_fee=max_fee, signature_expiry_sec=signature_expiry_sec, nonce=nonce
         )
 
         params = ExecuteQuoteRequest(
@@ -468,3 +413,64 @@ class RFQOperations:
         )
         result = self._subaccount._private_api.rpc.rfq_get_best_quote(params)
         return result
+
+    def _quote_details(self, legs: list[PricedLegParamsAndResponse]) -> list[RFQQuoteDetails]:
+        """Each priced leg in its signed form, which names the instrument's asset
+        address and sub id. Every leg's instrument must be in the markets cache."""
+
+        details = []
+        for leg in legs:
+            instrument = self._subaccount.markets._get_cached_instrument(instrument_name=leg.instrument_name)
+            details.append(
+                RFQQuoteDetails(
+                    instrument_name=leg.instrument_name,
+                    direction=leg.direction.value,
+                    asset_address=instrument.base_asset_address,
+                    sub_id=int(instrument.base_asset_sub_id),
+                    price=leg.price,
+                    amount=leg.amount,
+                )
+            )
+        return details
+
+    def _sign_quote(
+        self,
+        *,
+        direction: Direction,
+        legs: list[PricedLegParamsAndResponse],
+        max_fee: Decimal,
+        signature_expiry_sec: Optional[int],
+        nonce: Optional[int],
+    ) -> SignedAction[RFQQuoteModuleData]:
+        """Sign a maker's side: a quote, or a block trade's maker side, which signs
+        the same payload. legs must already be in the order the request sends."""
+
+        return self._subaccount.sign_action(
+            nonce=nonce,
+            module_address=self._subaccount._config.contracts.RFQ_MODULE,
+            module_data=RFQQuoteModuleData(
+                global_direction=direction.value, max_fee=max_fee, legs=self._quote_details(legs)
+            ),
+            signature_expiry_sec=signature_expiry_sec,
+        )
+
+    def _sign_execution(
+        self,
+        *,
+        direction: Direction,
+        legs: list[PricedLegParamsAndResponse],
+        max_fee: Decimal,
+        signature_expiry_sec: Optional[int],
+        nonce: Optional[int],
+    ) -> SignedAction[RFQExecuteModuleData]:
+        """Sign a taker's side: a quote execution, or a block trade's taker side,
+        which signs the same payload. legs must already be in the order the request sends."""
+
+        return self._subaccount.sign_action(
+            nonce=nonce,
+            module_address=self._subaccount._config.contracts.RFQ_MODULE,
+            module_data=RFQExecuteModuleData(
+                global_direction=direction.value, max_fee=max_fee, legs=self._quote_details(legs)
+            ),
+            signature_expiry_sec=signature_expiry_sec,
+        )
