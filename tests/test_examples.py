@@ -4,14 +4,26 @@ import sys
 from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
+
+from tests.conftest import ENV_TEMPLATE
 
 EXAMPLES_DIR = Path(__file__).parent.parent / "examples"
 SCRIPTS = sorted(EXAMPLES_DIR.glob("*.py"))
 TIMEOUT = 120
 
+# Examples read their credentials from a .env in the working directory, which
+# nothing in the test run creates. The template's values are passed in instead,
+# and since load_dotenv does not override what is already set, a local .env
+# cannot change which account the examples run against.
+#
 # Examples carry realistic settlement waits. Here we only need them to reach
 # the wait and carry on, not to sit through one.
-ENV = {**os.environ, "DERIVE_EXAMPLE_TIMEOUT_SEC": "5"}
+ENV = {
+    **os.environ,
+    **{key: value for key, value in dotenv_values(ENV_TEMPLATE).items() if value is not None},
+    "DERIVE_EXAMPLE_TIMEOUT_SEC": "5",
+}
 
 
 @pytest.mark.live
