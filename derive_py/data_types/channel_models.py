@@ -104,6 +104,7 @@ class PublicTrade(Struct):
     trade_id: str
     trade_price: str
     wallet: str
+    block_trade_id: str | None = None
     quote_id: str | None = None
     rfq_id: str | None = None
 
