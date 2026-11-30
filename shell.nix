@@ -9,18 +9,9 @@ let
   python = pkgs.python312;
   poetry = pkgs.poetry;
 
+  # The prebuilt executables in the venv (ruff, and the node behind pyright)
+  # link only libgcc_s, libstdc++ and glibc.
   runtimeLibraries = with pkgs; [
-    nss
-    sane-backends
-    nspr
-    zlib
-    libglvnd
-    openssl
-    openssl_legacy
-    bzip2
-    libffi
-    readline
-    ncurses
     stdenv.cc.cc.lib
     stdenv.cc.libc
   ];
@@ -34,14 +25,12 @@ pkgs.mkShell {
     poetry
     python
     osv-scanner
-    pythonManylinuxPackages.manylinux2014Package
-    cmake
+    git
+    curl
   ];
 
   NIX_LD = lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
   NIX_LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibraries;
-
-  PYRIGHT_PYTHON_FORCE_VERSION = "1.1.407";
 
   shellHook = ''
     venv="$PWD/.nix-venv"
