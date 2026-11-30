@@ -10,6 +10,7 @@ from typing import Optional, cast
 from hexbytes import HexBytes
 
 from derive_py._clients.rest.async_http.api import AsyncPrivateAPI, AsyncPublicAPI
+from derive_py._clients.rest.async_http.block_trades import BlockTradeOperations
 from derive_py._clients.rest.async_http.collateral import CollateralOperations
 from derive_py._clients.rest.async_http.history import HistoryOperations
 from derive_py._clients.rest.async_http.markets import MarketOperations
@@ -79,6 +80,7 @@ class Subaccount:
         self._orders = OrderOperations(subaccount=self)
         self._positions = PositionOperations(subaccount=self)
         self._rfq = RFQOperations(subaccount=self)
+        self._block_trades = BlockTradeOperations(subaccount=self)
         self._mmp = MMPOperations(subaccount=self)
         self._history = HistoryOperations.for_subaccount(self)
 
@@ -223,6 +225,12 @@ class Subaccount:
         """Request for quote operations."""
 
         return self._rfq
+
+    @property
+    def block_trades(self) -> BlockTradeOperations:
+        """Block trade operations: sign, propose, accept, check and settle."""
+
+        return self._block_trades
 
     @property
     def mmp(self) -> MMPOperations:
