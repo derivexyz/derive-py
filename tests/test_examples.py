@@ -35,5 +35,11 @@ def test_script_runs(script: Path):
         [sys.executable, script], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL, env=ENV
     )
 
+    # The shared test account's daily RFQ allowance is spent by anyone holding
+    # its public credentials. The child's traceback is the only record of the
+    # refusal across the process boundary, and its data names the limit.
+    if result.returncode != 0 and '"daily_rfq_limit"' in result.stderr:
+        pytest.skip(f"{script.name}: daily RFQ limit reached on the shared test account")
+
     err_msg = f"Script failed with exit code {result.returncode}\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
     assert result.returncode == 0, err_msg
