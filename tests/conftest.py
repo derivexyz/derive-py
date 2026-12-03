@@ -38,13 +38,6 @@ def env_template_value(key: str) -> str:
 #: rotated; `tests/test_action_signing/expected.py` records the pair in use.
 TRANSFER_TO_SUBACCOUNT = 86286
 
-#: Matching points one private/batch_order request costs, whatever its size.
-BATCH_ORDER_MATCHING_POINTS = 50
-
-#: Seconds in a rate-limit window: a wallet's matching budget per window is its
-#: matching TPS times this, and resets rather than accumulates.
-RATE_LIMIT_WINDOW_SEC = 5
-
 
 @pytest.fixture(scope="session")
 def transfer_subaccounts() -> tuple[int, int]:

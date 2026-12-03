@@ -18,7 +18,8 @@ from derive_py.data_types.generated_models import (
     PaginatedOrdersResult,
     ReplaceOrderResponse,
 )
-from tests.conftest import BATCH_ORDER_MATCHING_POINTS, RATE_LIMIT_WINDOW_SEC, assert_api_calls
+from derive_py.exceptions import DeriveJSONRPCError
+from tests.conftest import assert_api_calls
 
 
 async def _create_order(
@@ -133,12 +134,6 @@ async def test_orders_replace(client_admin_wallet):
 
 @pytest.mark.asyncio
 async def test_orders_batch(client_admin_wallet):
-    account = await client_admin_wallet.account.get()
-    budget = account.websocket_matching_tps * RATE_LIMIT_WINDOW_SEC
-    if budget < BATCH_ORDER_MATCHING_POINTS:
-        pytest.skip(
-            f"test wallet's matching budget is {budget} points a window; a batch costs {BATCH_ORDER_MATCHING_POINTS}"
-        )
     to_replace = await _create_order(client_admin_wallet)
     to_cancel = await _create_order(client_admin_wallet)
     signed = [
@@ -157,8 +152,18 @@ async def test_orders_batch(client_admin_wallet):
         ),
     ]
     cancels = [BatchCancelRequest(instrument_name=to_cancel.instrument_name, order_id=to_cancel.order_id)]
-    with assert_api_calls(client_admin_wallet, expected=1):
-        result = await client_admin_wallet.orders.batch(orders=signed, cancels=cancels)
+    try:
+        with assert_api_calls(client_admin_wallet, expected=1):
+            result = await client_admin_wallet.orders.batch(orders=signed, cancels=cancels)
+    except DeriveJSONRPCError as e:
+        # The matching limiter refuses with code -32000 and a message naming "<wallet>-matching".
+        if e.rpc_error.code == -32000 and e.rpc_error.message.endswith("-matching"):
+            pytest.fail(
+                f"batch refused by the wallet's matching rate limit ({e.rpc_error.data}). A batch costs more "
+                "matching points than an order, and a window holds matching TPS x 5s of them. If this persists "
+                "across reruns, ask Derive to raise the test wallet's matching TPS on testnet."
+            )
+        raise
     assert isinstance(result, BatchOrderResponse)
     assert len(result.orders) == 2 and len(result.cancels) == 1
     assert all(r.status != BatchOrderStatus.rejected for r in result.orders), result.orders
