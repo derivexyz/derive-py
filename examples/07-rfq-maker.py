@@ -16,7 +16,8 @@ bounded to a few rounds so it terminates.
     cancel by that label in the finally block: it retires this example's own
     quotes without touching anything else the subaccount has resting.
     A subaccount trades only instruments of its own risk universe, and open
-    RFQs are anyone's: one with a leg in another universe is skipped, not quoted.
+    RFQs are anyone's: one with a leg in another universe is skipped, not quoted,
+    and so is one whose fee the venue sets above this example's cap.
 
 Uses WebSocketClient for the same reason as 05-place-order.py: signed
 actions and repeated polling over one persistent connection.
@@ -137,10 +138,17 @@ async def main() -> None:
                     except DeriveJSONRPCError as e:
                         # An RFQ from a sibling subaccount, 06-rfq-taker on this
                         # wallet say, cannot be quoted: skip that side.
-                        if e.rpc_error.code != DeriveJSONRPCErrorCode.SELF_CROSS_DISALLOWED:
-                            raise
-                        log.warning(f"  skipped {direction} on rfq {rfq.rfq_id}: would self-cross")
-                        continue
+                        if e.rpc_error.code == DeriveJSONRPCErrorCode.SELF_CROSS_DISALLOWED:
+                            log.warning(f"  skipped {direction} on rfq {rfq.rfq_id}: would self-cross")
+                            continue
+                        # The venue sets the fee, and a maker that will not pay
+                        # it declines the RFQ rather than raising its cap.
+                        if e.rpc_error.code == DeriveJSONRPCErrorCode.MAX_FEE_TOO_LOW:
+                            log.warning(
+                                f"  skipped {direction} on rfq {rfq.rfq_id}: fee above our cap ({e.rpc_error.data})"
+                            )
+                            continue
+                        raise
 
                     summary = " + ".join(f"{leg.instrument_name}@{leg.price}" for leg in legs)
                     log.info(f"  quoted {direction} on rfq {rfq.rfq_id}: quote {quote.quote_id} ({summary})")

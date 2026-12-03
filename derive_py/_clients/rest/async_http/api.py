@@ -6,8 +6,16 @@ from derive_py._clients.utils import AuthContext, decode_envelope, decode_result
 from derive_py.config import PUBLIC_HEADERS
 from derive_py.data_types import ChainConfig
 from derive_py.data_types.generated_models import (
+    AcceptBlockProposalRequest,
     AggregatedOrdersResult,
     AggregatedTriggerOrdersResult,
+    BlockProposalGetPublicResponse,
+    BlockProposalGetResponse,
+    BlockProposalPrivateResponse,
+    BlockProposalResultPublic,
+    BlockTradeExecuteResponse,
+    BlockTradeHistoryResponse,
+    BlockTradeSideCheckResponse,
     BurnSharesRequest,
     CancelAlgoOrderRequest,
     CancelAllAlgoOrdersRequest,
@@ -17,6 +25,7 @@ from derive_py.data_types.generated_models import (
     CancelBatchResult,
     CancelBatchRfqsRequest,
     CancelBatchRfqsResponse,
+    CancelBlockProposalRequest,
     CancelByInstrumentRequest,
     CancelByInstrumentResponse,
     CancelByLabelRequest,
@@ -39,6 +48,7 @@ from derive_py.data_types.generated_models import (
     DepositHistoryResult,
     EditSessionKeyRequest,
     EmptyRequest,
+    ExecuteBlockTradeRequest,
     ExecuteQuoteRequest,
     ForceBurnRequest,
     FundingRateHistoryResult,
@@ -48,6 +58,9 @@ from derive_py.data_types.generated_models import (
     GetAllInstrumentsResponse,
     GetAllPortfoliosRequest,
     GetAllReferralCodesParams,
+    GetBlockProposalsRequest,
+    GetBlockTradeRequest,
+    GetBlockTradesRequest,
     GetCollateralsRequest,
     GetCuratedVaultsRequest,
     GetCurrencyRequest,
@@ -114,6 +127,7 @@ from derive_py.data_types.generated_models import (
     Instrument,
     InterestHistoryResult,
     InterestRateHistoryResult,
+    InvalidateBlockTradeSignatureRequest,
     LiquidationHistoryResult,
     MarginWatchRequest,
     MintSharesRequest,
@@ -128,6 +142,7 @@ from derive_py.data_types.generated_models import (
     OrderDebugResponse,
     OrderQuoteRequest,
     OrderQuoteResponse,
+    PaginatedBlockTradesResult,
     PaginatedOrdersResult,
     PaginatedTradesResult,
     PaginatedVaultActionHistory,
@@ -155,6 +170,8 @@ from derive_py.data_types.generated_models import (
     PrivateWithdrawResponse,
     ProgramResponse,
     PublicExecuteQuoteDebugRequest,
+    PublicGetBlockProposalRequest,
+    PublicGetBlockProposalsRequest,
     PublicGetLiveAuctionsResponse,
     PublicGetMarginRequest,
     PublicGetSubaccountsRequest,
@@ -191,6 +208,7 @@ from derive_py.data_types.generated_models import (
     RFQGetResponse,
     RFQPollResponse,
     RiskUniverse,
+    SendBlockProposalRequest,
     SendQuoteRequest,
     SendRfqRequest,
     SessionKey,
@@ -199,6 +217,7 @@ from derive_py.data_types.generated_models import (
     SetMmpConfigResponse,
     SetSessionKeyDebugResponse,
     SetSessionKeyRequest,
+    SimulateBlockTradeRequest,
     Subaccount,
     SubaccountValueHistoryResult,
     TickerSlimSnapshot,
@@ -223,6 +242,7 @@ from derive_py.data_types.generated_models import (
     VaultSettleResponse,
     VaultSharesResponse,
     VaultsResponse,
+    VerifyBlockTradeRequest,
     WithdrawalHistoryResult,
 )
 
@@ -357,6 +377,49 @@ class AsyncPublicRPC:
         message = await self._session._send_request(url, data, headers=self.headers)
         envelope = decode_envelope(message)
         result = decode_result(envelope, QuoteExecuteDebugResult)
+
+        return result
+
+    async def get_block_proposal(
+        self,
+        params: PublicGetBlockProposalRequest,
+    ) -> BlockProposalResultPublic:
+        """
+        Returns one block proposal by its proposal_id, listed or not, in the
+        public/get_block_proposals shape. It never shows a wallet, a subaccount or a
+        signature. A proposal stays readable for some time after it ends, with its final
+        status. A proposal with a recipient_wallet is not returned: its maker and its
+        recipient read it with private/get_block_proposals. Fails with
+        block_proposal_not_found (11117) if no proposal has that id, or if the proposal
+        has a recipient_wallet.
+        """
+
+        url = self._endpoints.get_block_proposal
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalResultPublic)
+
+        return result
+
+    async def get_block_proposals(
+        self,
+        params: PublicGetBlockProposalsRequest,
+    ) -> BlockProposalGetPublicResponse:
+        """
+        Returns the listed block proposals: those that have not ended, then those that
+        ended recently. Each group has the most recently updated first. Pass currency to
+        return the proposals of one currency. Each proposal shows the maker's direction,
+        the priced legs, its status and expires_at_sec. It never shows a wallet, a
+        subaccount or a signature. Accept an open proposal with
+        private/accept_block_proposal.
+        """
+
+        url = self._endpoints.get_block_proposals
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalGetPublicResponse)
 
         return result
 
@@ -598,7 +661,11 @@ class AsyncPublicRPC:
         a wallet and keyed by (tx_hash, log_index). Once a deposit is applied it moves
         to private/get_deposit_history; this endpoint covers the window in between.
         Public because a first-time depositor has no account (and thus no session key)
-        until their deposit is applied.
+        until their deposit is applied. A deposit below the asset's minimum is donated
+        to the security module and credits nothing: its entry reports
+        `below_min_deposit: true`. A deposit address holding less than the minimum is
+        not swept: its entries report status `below_min` until a later deposit brings
+        the total over.
         """
 
         url = self._endpoints.get_pending_deposits
@@ -1025,7 +1092,10 @@ class AsyncPublicRPC:
         `from_timestamp`/`to_timestamp`. Without `trade_id`, `subaccount_id` or
         `instrument_name`, or whenever `batch_status` is set, the window is limited to
         the 30 days ending at `to_timestamp` (or now). Each trade is enriched with its
-        settlement status and transaction hash. Public endpoint.
+        settlement status and transaction hash. A block trade does not show who traded
+        it: `wallet` is the zero address, and `subaccount_id`, `realized_pnl` and
+        `realized_pnl_excl_fees` are 0. The `subaccount_id` filter does not return block
+        trades. Public endpoint.
         """
 
         url = self._endpoints.get_trade_history
@@ -1723,6 +1793,45 @@ class AsyncPrivateRPC:
 
         return result
 
+    async def accept_block_proposal(
+        self,
+        params: AcceptBlockProposalRequest,
+    ) -> BlockProposalResultPublic:
+        """
+        Accepts a block proposal and executes its block trade at once. The caller signs
+        the taker side of private/execute_block_trade for its own subaccount, over the
+        legs and prices of the proposal, in the opposite direction to the proposal's
+        direction. Send proposal_id with the signed fields subaccount_id, nonce, signer,
+        max_fee, signature_expiry_sec and signature. The params have no legs or
+        direction: the exchange uses those of the proposal, so a side signed over other
+        terms fails the signature check. The first valid accept wins. The block trade
+        executes at the prices of the proposal, with no broker fee. Returns the proposal
+        with status executed and its block_trade_id. A failed accept leaves the proposal
+        open, unless the maker side can no longer execute. The proposal is then
+        cancelled, and the accept fails with block_proposal_not_open (11118). The error
+        of a failed accept has no details, so it shows nothing about the maker. The
+        caller can check its own side with private/verify_block_trade. If the outcome of
+        the block trade is not known, the proposal stays executing until it expires, and
+        private/get_block_trades shows whether the block trade executed. Fails with
+        block_proposal_not_found (11117) if no proposal has that id, or if the proposal
+        has a recipient_wallet that is not the caller's wallet. Fails with
+        block_proposal_not_open (11118) if the proposal is not open: it executed, was
+        cancelled or declined, expired, or another accept is in progress. Fails with
+        block_trade_same_owner (11115) if the caller's wallet made the proposal, and
+        with block_trade_outside_price_band (11123) if the total cost is now outside the
+        price band. Requires the block_trade off-chain scope. A session key that signs
+        the side needs block_trade and an RFQ trade scope for every instrument in the
+        legs.
+        """
+
+        url = self._endpoints.accept_block_proposal
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalResultPublic)
+
+        return result
+
     async def cancel_batch_quotes(
         self,
         params: CancelBatchQuotesRequest,
@@ -1759,6 +1868,29 @@ class AsyncPrivateRPC:
         message = await self._session._send_request(url, data, headers=self.headers)
         envelope = decode_envelope(message)
         result = decode_result(envelope, CancelBatchRfqsResponse)
+
+        return result
+
+    async def cancel_block_proposal(
+        self,
+        params: CancelBlockProposalRequest,
+    ) -> BlockProposalPrivateResponse:
+        """
+        Ends an open block proposal and returns it. When the maker calls it, the status
+        becomes cancelled. When the recipient_wallet of the proposal calls it, the
+        status becomes declined. Only an open proposal can be cancelled or declined.
+        After a successful call, the proposal can never execute. Fails with
+        block_proposal_not_found (11117) if no proposal has that id, or if the caller is
+        neither its maker nor its recipient. Fails with block_proposal_not_open (11118)
+        if the proposal is not open, for example because it has executed or an accept is
+        in progress. Requires the block_trade off-chain scope.
+        """
+
+        url = self._endpoints.cancel_block_proposal
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalPrivateResponse)
 
         return result
 
@@ -1799,6 +1931,38 @@ class AsyncPrivateRPC:
 
         return result
 
+    async def execute_block_trade(
+        self,
+        params: ExecuteBlockTradeRequest,
+    ) -> BlockTradeExecuteResponse:
+        """
+        Settles a block trade: a multi-leg trade that two parties agree off the
+        platform, directly or through a broker. Each party signs its own side. The maker
+        side signs the same payload as an RFQ quote and the taker side signs the same
+        payload as an RFQ execution, over the same priced legs. Anyone who holds both
+        signed sides can submit them, and the submitter needs no access to either
+        subaccount. A submitter can add a broker fee to each side with extra_fee and
+        referral_code, up to that side's signed max_fee. The trade settles at the signed
+        prices in one atomic step. The total cost must be inside the currency's RFQ
+        price band for both sides, as within_price_band in private/simulate_block_trade
+        and private/verify_block_trade reports. Each leg must be at least 100 times its
+        instrument's minimum_amount. Returns the block_trade_id and the trades of each
+        side. Fails with block_trade_outside_price_band (11123) if the total cost is
+        outside the band, with block_trades_not_available_for_currency (11124) if the
+        currency has no band, and with invalid_amount (11012) if a leg is too small.
+        Requires the block_trade off-chain scope; RFQ scopes do not cover block trades.
+        A session key that signs a side needs block_trade and an RFQ trade scope for
+        every instrument in the legs, or fails with unauthorized_key_scope (14031).
+        """
+
+        url = self._endpoints.execute_block_trade
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockTradeExecuteResponse)
+
+        return result
+
     async def execute_quote(
         self,
         params: ExecuteQuoteRequest,
@@ -1818,6 +1982,73 @@ class AsyncPrivateRPC:
         message = await self._session._send_request(url, data, headers=self.headers)
         envelope = decode_envelope(message)
         result = decode_result(envelope, QuoteExecuteResponse)
+
+        return result
+
+    async def get_block_proposals(
+        self,
+        params: GetBlockProposalsRequest,
+    ) -> BlockProposalGetResponse:
+        """
+        Returns the block proposals that the wallet made or received as
+        recipient_wallet: the open ones and those that ended recently, most recently
+        updated first. Each proposal shows maker_wallet, recipient_wallet, the maker's
+        direction and the priced legs. The taker trades the opposite direction. status
+        is open, executing (an accept is in progress), executed (block_trade_id
+        identifies the block trade), cancelled (by the maker), declined (by the
+        recipient) or expired. A proposal can be accepted until expires_at_sec (UTC
+        seconds). Requires the block_trade off-chain scope.
+        """
+
+        url = self._endpoints.get_block_proposals
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalGetResponse)
+
+        return result
+
+    async def get_block_trade(
+        self,
+        params: GetBlockTradeRequest,
+    ) -> BlockTradeHistoryResponse:
+        """
+        Returns the caller's side of one block trade, by block_trade_id, for a wallet or
+        one of its subaccounts: the block's time, the caller's liquidity role and the
+        caller's trades, one per leg, in the private/get_trade_history shape with their
+        batch status and tx_hash. Fails with a block-trade-not-found error if no trade
+        of the wallet or subaccount has that id. A session key restricted to some
+        subaccounts sees only their blocks.
+        """
+
+        url = self._endpoints.get_block_trade
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockTradeHistoryResponse)
+
+        return result
+
+    async def get_block_trades(
+        self,
+        params: GetBlockTradesRequest,
+    ) -> PaginatedBlockTradesResult:
+        """
+        Returns a paginated history of the caller's block trades for a wallet or one of
+        its subaccounts, newest first. Pages count blocks, not trades. Each block has
+        its time, the caller's liquidity role and the caller's trades, one per leg, in
+        the private/get_trade_history shape. Optional filters: a time window, an
+        instrument name and a direction. A block matches the instrument filter if it has
+        a trade in that instrument, and the direction filter if any of the caller's
+        trades has that direction. A matching block returns all of its trades. A session
+        key restricted to some subaccounts sees only their blocks.
+        """
+
+        url = self._endpoints.get_block_trades
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, PaginatedBlockTradesResult)
 
         return result
 
@@ -1882,6 +2113,26 @@ class AsyncPrivateRPC:
         message = await self._session._send_request(url, data, headers=self.headers)
         envelope = decode_envelope(message)
         result = decode_result(envelope, RFQGetResponse)
+
+        return result
+
+    async def invalidate_block_trade_signature(
+        self,
+        params: InvalidateBlockTradeSignatureRequest,
+    ) -> str:
+        """
+        Invalidates a signed block-trade side of the given subaccount, identified by its
+        nonce, so that private/execute_block_trade rejects it. The nonce can be at most
+        one hour ahead of the server clock. Fails with a non-unique-nonce error if the
+        side has already executed or its execution is in progress. Returns "ok" on
+        success. Requires the block_trade off-chain scope.
+        """
+
+        url = self._endpoints.invalidate_block_trade_signature
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, str)
 
         return result
 
@@ -1964,6 +2215,49 @@ class AsyncPrivateRPC:
 
         return result
 
+    async def send_block_proposal(
+        self,
+        params: SendBlockProposalRequest,
+    ) -> BlockProposalPrivateResponse:
+        """
+        Posts the caller's signed maker side of a block trade as a block proposal, for a
+        taker to accept with private/accept_block_proposal. The side is signed as the
+        maker side of private/execute_block_trade. The exchange keeps the signature, and
+        no other user can see it. With recipient_wallet, only that wallet can see and
+        accept the proposal. With listed true, the proposal is on the public list that
+        public/get_block_proposals returns, and anyone can accept it. With neither,
+        anyone who has the proposal_id can read and accept the proposal, so share the id
+        only with the intended counterparty. A listed proposal cannot have a
+        recipient_wallet. The proposal can be accepted while the signed side can
+        execute: until 60 seconds before its signature_expiry_sec, or 59 minutes after
+        its nonce time, whichever is first. The response gives that time as
+        expires_at_sec. So the signed signature_expiry_sec sets how long the proposal
+        stays open. A proposal must stay open for at least 60 seconds, or the call fails
+        with invalid_params (-32602). The side must pass the checks that
+        private/verify_block_trade makes for a maker side, except that its nonce time
+        can be up to 59 minutes old. Its total cost must be inside the currency's RFQ
+        price band. A proposal trades with no broker fee. A wallet can have a limited
+        number of open proposals. Returns the proposal with its proposal_id. Its maker
+        and its recipient also receive it on the {wallet}.block_proposals channel. Fails
+        with block_trade_outside_price_band (11123) if the total cost is outside the
+        band, with block_trades_not_available_for_currency (11124) if the currency has
+        no band, with insufficient_funds (11000) if the side does not have enough
+        margin, with block_trade_same_owner (11115) if recipient_wallet is the caller's
+        wallet, with non_unique_nonce (11017) if an open proposal already uses the
+        nonce, and with rate_limit_exceeded (-32000) if the wallet has too many open
+        proposals. Requires the block_trade off-chain scope. A session key that signs
+        the side needs block_trade and an RFQ trade scope for every instrument in the
+        legs.
+        """
+
+        url = self._endpoints.send_block_proposal
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockProposalPrivateResponse)
+
+        return result
+
     async def send_quote(
         self,
         params: SendQuoteRequest,
@@ -2003,6 +2297,60 @@ class AsyncPrivateRPC:
         message = await self._session._send_request(url, data, headers=self.headers)
         envelope = decode_envelope(message)
         result = decode_result(envelope, Rfq)
+
+        return result
+
+    async def simulate_block_trade(
+        self,
+        params: SimulateBlockTradeRequest,
+    ) -> BlockTradeSideCheckResponse:
+        """
+        Estimates one side of a block trade for the caller's subaccount before it is
+        signed. Takes the side's direction, the agreed priced legs and an optional
+        extra_fee. Returns the total fee the side would pay, extra_fee included, its
+        initial margin before and after the trade, and within_price_band, which is
+        whether the total cost is inside the currency's RFQ price band for both sides,
+        or null if the currency has no band. Also returns price_band_min_total_cost and
+        price_band_max_total_cost, the lowest and highest total cost at which this side
+        is inside the band. Fails with invalid_amount (11012) if a leg is smaller than
+        100 times its instrument's minimum_amount. A side without enough margin returns
+        is_valid false and the reason, not an error. Requires the block_trade off-chain
+        scope.
+        """
+
+        url = self._endpoints.simulate_block_trade
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockTradeSideCheckResponse)
+
+        return result
+
+    async def verify_block_trade(
+        self,
+        params: VerifyBlockTradeRequest,
+    ) -> BlockTradeSideCheckResponse:
+        """
+        Checks one signed side of a block trade for the caller's subaccount, as
+        private/execute_block_trade would check it now: its signature, nonce and
+        signature lifetime. Takes the signed side in the private/execute_block_trade
+        shape and its role, maker or taker. Returns the total fee the side would pay,
+        its initial margin before and after the trade, expires_at_sec, the last second
+        at which the side can execute, and within_price_band, which is whether the total
+        cost is inside the currency's RFQ price band for both sides, or null if the
+        currency has no band. Also returns price_band_min_total_cost and
+        price_band_max_total_cost, the lowest and highest total cost at which this side
+        is inside the band. Fails with invalid_amount (11012) if a leg is smaller than
+        100 times its instrument's minimum_amount. A side without enough margin returns
+        is_valid false and the reason, not an error. The side stays usable. Requires the
+        block_trade off-chain scope.
+        """
+
+        url = self._endpoints.verify_block_trade
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BlockTradeSideCheckResponse)
 
         return result
 
@@ -2404,8 +2752,9 @@ class AsyncPrivateRPC:
         """
         Returns realized interest settlements per subaccount, for a single subaccount or
         an entire wallet (specify exactly one), optionally bounded by a start/end
-        timestamp window. Each entry gives the settled interest as a decimal, where a
-        negative value was paid (borrowed) and a positive value was received (supplied).
+        timestamp window. Each entry gives the asset the interest settled on and the
+        settled interest as a decimal, where a negative value was paid (borrowed) and a
+        positive value was received (supplied).
         """
 
         url = self._endpoints.get_interest_history

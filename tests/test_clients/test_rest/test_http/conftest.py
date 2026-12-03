@@ -25,14 +25,16 @@ def client_admin_wallet():
 def any_vault(client_admin_wallet) -> Vault:
     """Any open vault on the exchange, curated by this wallet or not.
 
-    Prefers one we curate: a curator may also hold shares in their own vault,
-    so one fixture covers both roles. Skips rather than fails on an exchange
-    with no vaults, so a clean environment does not look like a broken client.
+    Prefers an open one we curate: a curator may also hold shares in their own
+    vault, so one fixture covers both roles. A curated vault can be closed, and
+    a closed vault refuses deposits. Skips rather than fails on an exchange
+    with no open vault, so a clean environment does not look like a broken client.
     """
 
-    curated = client_admin_wallet.vaults.list_curated().subaccount_ids
-    if curated:
-        return client_admin_wallet.vaults.get(vault_subaccount_id=curated[0])
+    for subaccount_id in client_admin_wallet.vaults.list_curated().subaccount_ids:
+        vault = client_admin_wallet.vaults.get(vault_subaccount_id=subaccount_id)
+        if not vault.protocol.closed:
+            return vault
 
     listed = client_admin_wallet.vaults.list_all(page=1, page_size=50).vaults
     for vault in listed:

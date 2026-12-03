@@ -1,6 +1,5 @@
-# Everything hidden is ignored, then re-included deliberately. This covers
-# .env, .nix-venv, .tmp, .direnv and every tool cache and editor directory in
-# one line, which is most of what the old list spelled out by hand.
+# Everything hidden is ignored, then re-included deliberately.
+# This covers .env, which must never be committed.
 **/.*
 
 !.env.template
@@ -8,12 +7,6 @@
 !.gitignore
 !.gitmodules
 !**/.gitkeep
-
-# Claude Code: share project config, keep personal overrides out
-!.claude
-.claude/*
-!.claude/CLAUDE.md
-!.claude/settings.json
 
 # Python
 __pycache__/
@@ -40,5 +33,3 @@ site/
 
 # Key material, never
 *private_key.txt
-
-node_modules/

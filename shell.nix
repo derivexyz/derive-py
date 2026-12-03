@@ -8,54 +8,30 @@ let
 
   python = pkgs.python312;
   poetry = pkgs.poetry;
-  userShell = builtins.getEnv "SHELL";
 
+  # The prebuilt executables in the venv (ruff, and the node behind pyright)
+  # link only libgcc_s, libstdc++ and glibc.
   runtimeLibraries = with pkgs; [
-    nss
-    sane-backends
-    nspr
-    zlib
-    libglvnd
-    openssl
-    openssl_legacy
-    bzip2
-    libffi
-    readline
-    ncurses
     stdenv.cc.cc.lib
     stdenv.cc.libc
   ];
-
-  pythonPackages = with python.pkgs; [
-    pip
-    virtualenv
-    unicurses
-    gnureadline
-    pyopenssl
-    cython
-    cytoolz
-  ];
 in
 pkgs.mkShell {
-  packages =
-    with pkgs;
-    [
-      cowsay
-      gum
-      asciinema
-      asciinema-agg
-      poetry
-      python
-      osv-scanner
-      pythonManylinuxPackages.manylinux2014Package
-      cmake
-    ]
-    ++ pythonPackages;
+  packages = with pkgs; [
+    cowsay
+    gum
+    asciinema
+    asciinema-agg
+    poetry
+    python
+    osv-scanner
+    git
+    curl
+    rsync
+  ];
 
   NIX_LD = lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
   NIX_LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibraries;
-
-  PYRIGHT_PYTHON_FORCE_VERSION = "1.1.407";
 
   shellHook = ''
     venv="$PWD/.nix-venv"
@@ -69,15 +45,6 @@ pkgs.mkShell {
 
     export VIRTUAL_ENV="$venv"
     export PATH="$venv/bin:$PATH"
-
-    if [ -z "''${POETRY_RUN_SHELL_ACTIVE:-}" ]; then
-      export POETRY_RUN_SHELL_ACTIVE=1
-
-      user_shell="''${SHELL:-${pkgs.bashInteractive}/bin/bash}"
-
-      echo "Starting Poetry environment with $user_shell"
-      exec ${poetry}/bin/poetry run ${userShell}
-    fi
   '';
 }
 

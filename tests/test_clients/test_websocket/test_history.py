@@ -7,6 +7,7 @@ from derive_py.data_types.generated_models import (
     DepositHistoryResult,
     InterestHistoryResult,
     OptionSettlementHistoryResponse,
+    PaginatedBlockTradesResult,
     PaginatedOrdersResult,
     PaginatedTradesResult,
     PerpSettlementHistoryResponse,
@@ -61,6 +62,12 @@ async def test_history_orders(history_scope):
 async def test_history_trades(history_scope):
     result = await history_scope.history.trades()
     assert isinstance(result, PaginatedTradesResult)
+
+
+@pytest.mark.asyncio
+async def test_history_block_trades(history_scope):
+    result = await history_scope.history.block_trades()
+    assert isinstance(result, PaginatedBlockTradesResult)
 
 
 @pytest.mark.asyncio

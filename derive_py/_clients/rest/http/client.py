@@ -9,6 +9,7 @@ from hexbytes import HexBytes
 
 from derive_py._clients.rest.http.account import LightAccount
 from derive_py._clients.rest.http.api import PrivateAPI, PublicAPI
+from derive_py._clients.rest.http.block_trades import BlockTradeOperations
 from derive_py._clients.rest.http.collateral import CollateralOperations
 from derive_py._clients.rest.http.history import HistoryOperations
 from derive_py._clients.rest.http.markets import MarketOperations
@@ -272,6 +273,12 @@ class HTTPClient:
         """Request for quote operations."""
 
         return self.active_subaccount.rfq
+
+    @property
+    def block_trades(self) -> BlockTradeOperations:
+        """Block trade operations: sign, propose, accept, check and settle."""
+
+        return self.active_subaccount.block_trades
 
     @property
     def history(self) -> HistoryOperations:

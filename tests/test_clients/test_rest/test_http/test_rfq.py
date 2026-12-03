@@ -1,6 +1,9 @@
 """Tests for RFQ module."""
 
+import json
 from decimal import Decimal
+
+import pytest
 
 from derive_py.data_types.generated_models import (
     AssetType,
@@ -15,6 +18,7 @@ from derive_py.data_types.generated_models import (
     RFQGetResponse,
     RFQPollResponse,
 )
+from derive_py.exceptions import DeriveJSONRPCError
 
 
 def _resolve_currency(client) -> str:
@@ -110,11 +114,33 @@ def _create_priced_legs(client, rfq):
     return priced_legs
 
 
+def _is_daily_rfq_limit(error: DeriveJSONRPCError) -> bool:
+    """The account's daily RFQ allowance is spent: code -32000, which the
+    per-second rate limit shares, with data a JSON object naming daily_rfq_limit."""
+
+    data = error.rpc_error.data
+    if error.rpc_error.code != -32000 or not isinstance(data, str):
+        return False
+    try:
+        return "daily_rfq_limit" in json.loads(data)
+    except json.JSONDecodeError:
+        return False
+
+
 def _create_rfq(client) -> Rfq:
+    """Send an RFQ, or skip once the shared test account's daily allowance is spent.
+
+    Anyone holding the public test credentials draws on the same allowance, so
+    an exhausted one is a fact about the environment, not about the client.
+    """
+
     unpriced_legs = _create_unpriced_legs(client)
-    label = "test_rfq"
-    rfq = client.rfq.send_rfq(legs=unpriced_legs, label=label)
-    return rfq
+    try:
+        return client.rfq.send_rfq(legs=unpriced_legs, label="test_rfq")
+    except DeriveJSONRPCError as e:
+        if not _is_daily_rfq_limit(e):
+            raise
+        pytest.skip(f"daily RFQ limit reached on the shared test account: {e.rpc_error.data}")
 
 
 def test_rfq_send_rfq(client_admin_wallet):

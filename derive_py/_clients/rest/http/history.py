@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING, Optional
 from derive_py._clients.utils import unset_if_none
 from derive_py.data_types import ChecksumAddress
 from derive_py.data_types.generated_models import (
+    BlockTradeHistoryResponse,
     DepositHistoryResult,
+    Direction,
+    GetBlockTradeRequest,
+    GetBlockTradesRequest,
     GetDepositHistoryRequest,
     GetErc20TransferHistoryRequest,
     GetFundingHistoryRequest,
@@ -18,6 +22,7 @@ from derive_py.data_types.generated_models import (
     GetWithdrawalHistoryRequest,
     InterestHistoryResult,
     OptionSettlementHistoryResponse,
+    PaginatedBlockTradesResult,
     PaginatedOrdersResult,
     PaginatedTradesResult,
     PerpSettlementHistoryResponse,
@@ -276,6 +281,45 @@ class HistoryOperations:
             page_size=page_size,
         )
         result = self._private_api.rpc.get_trade_history(params)
+        return result
+
+    def block_trades(
+        self,
+        instrument_name: Optional[str] = None,
+        direction: Optional[Direction] = None,
+        start_timestamp: Optional[int] = None,
+        end_timestamp: Optional[int] = None,
+        page: int = 1,
+        page_size: int = 100,
+    ) -> PaginatedBlockTradesResult:
+        """Executed block trades for this scope, this scope's side of each. A trade
+        in `trades()` that came from one carries its `block_trade_id`.
+
+        Paginated: read `pagination` off the result.
+        """
+
+        params = GetBlockTradesRequest(
+            wallet=unset_if_none(self._wallet),
+            subaccount_id=unset_if_none(self._subaccount_id),
+            instrument_name=unset_if_none(instrument_name),
+            direction=unset_if_none(direction),
+            from_timestamp=unset_if_none(start_timestamp),
+            to_timestamp=unset_if_none(end_timestamp),
+            page=page,
+            page_size=page_size,
+        )
+        result = self._private_api.rpc.get_block_trades(params)
+        return result
+
+    def block_trade(self, block_trade_id: str) -> BlockTradeHistoryResponse:
+        """This scope's side of one executed block trade."""
+
+        params = GetBlockTradeRequest(
+            block_trade_id=block_trade_id,
+            wallet=unset_if_none(self._wallet),
+            subaccount_id=unset_if_none(self._subaccount_id),
+        )
+        result = self._private_api.rpc.get_block_trade(params)
         return result
 
     def __repr__(self) -> str:

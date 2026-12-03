@@ -8,7 +8,18 @@ import libcst.matchers as matchers
 PACKAGE_DIR = Path(__file__).parent.parent / "derive_py"
 
 EXCLUDED_SOURCE_MODULES = {"session.py", "client.py", "api.py", "__init__.py"}
-EXCLUDED_TEST_MODULES = {"conftest.py", "test_session.py", "__init__.py"}
+# test_rfq.py, test_vaults.py and test_block_trades.py run on the sync client
+# only: every transport shares one testnet account, whose daily RFQ allowance and
+# rate limit a second and third copy would spend for no logic the sync tests do
+# not already cover.
+EXCLUDED_TEST_MODULES = {
+    "conftest.py",
+    "test_session.py",
+    "__init__.py",
+    "test_rfq.py",
+    "test_vaults.py",
+    "test_block_trades.py",
+}
 
 # Modules who's methods should be converted to async
 ASYNC_OPERATION_MODULES = {
@@ -20,6 +31,7 @@ ASYNC_OPERATION_MODULES = {
     "system",
     "history",
     "rfq",
+    "block_trades",
     "mmp",
     "vaults",
     "trades",
@@ -35,6 +47,10 @@ SYNC_METHODS = {
     "_sign_vault_action",
     "_sign_intent",
     "_sign_settle",
+    "_quote_details",
+    "_sign_quote",
+    "_sign_execution",
+    "sign_side",
     "for_wallet",
     "for_subaccount",
 }

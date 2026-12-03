@@ -75,6 +75,27 @@ class BatchStatus(StrEnum):
     SettledError = 'SettledError'
 
 
+class BlockProposalStatus(StrEnum):
+    open = 'open'
+    executing = 'executing'
+    executed = 'executed'
+    expired = 'expired'
+    cancelled = 'cancelled'
+    declined = 'declined'
+
+
+class BlockTradeSideCheckResponse(Struct):
+    estimated_fee: Decimal
+    is_valid: bool
+    post_initial_margin: Decimal
+    pre_initial_margin: Decimal
+    price_band_max_total_cost: Decimal | None
+    price_band_min_total_cost: Decimal | None
+    expires_at_sec: int | None | UnsetType = UNSET
+    invalid_reason: str | None | UnsetType = UNSET
+    within_price_band: bool | None | UnsetType = UNSET
+
+
 class CancelAlgoOrderRequest(Struct):
     order_id: str
     subaccount_id: int
@@ -119,6 +140,11 @@ class CancelBatchRfqsRequest(Struct):
 
 class CancelBatchRfqsResponse(CancelBatchResult):
     pass
+
+
+class CancelBlockProposalRequest(Struct):
+    proposal_id: str
+    wallet: Address
 
 
 class CancelByInstrumentRequest(Struct):
@@ -439,6 +465,27 @@ class GetAllReferralCodesParams(EmptyRequest):
     pass
 
 
+class GetBlockProposalsRequest(GetAccountRequest):
+    pass
+
+
+class GetBlockTradeRequest(Struct):
+    block_trade_id: str
+    subaccount_id: int | UnsetType = UNSET
+    wallet: str | UnsetType = UNSET
+
+
+class GetBlockTradesRequest(Struct):
+    direction: Direction | UnsetType = UNSET
+    from_timestamp: int | UnsetType = UNSET
+    instrument_name: str | UnsetType = UNSET
+    page: int | UnsetType = UNSET
+    page_size: int | UnsetType = UNSET
+    subaccount_id: int | UnsetType = UNSET
+    to_timestamp: int | UnsetType = UNSET
+    wallet: str | UnsetType = UNSET
+
+
 class GetCollateralsRequest(CancelAllAlgoOrdersRequest):
     pass
 
@@ -754,6 +801,12 @@ class InterestPayment(Struct):
     interest: str
     subaccount_id: int
     timestamp: int
+    asset: str | None | UnsetType = UNSET
+
+
+class InvalidateBlockTradeSignatureRequest(Struct):
+    nonce: str
+    subaccount_id: int
 
 
 class LegUnpricedParams(Struct):
@@ -842,6 +895,7 @@ class OffchainAckResponse(Struct):
 
 class OffchainKeyScope(StrEnum):
     account_info = 'account_info'
+    block_trade = 'block_trade'
 
 
 class Ohlc(Struct):
@@ -1012,6 +1066,7 @@ class PendingDepositBridgeOrigin(Struct):
 class PendingDepositEntry(Struct):
     action_type: str
     asset: str
+    below_min_deposit: bool
     deposit_type: str
     manager_id: int
     status: str
@@ -1254,6 +1309,14 @@ class PublicExecuteQuoteDebugRequest(Struct):
     signature_expiry_sec: int
     signer: Address
     subaccount_id: int
+
+
+class PublicGetBlockProposalRequest(Struct):
+    proposal_id: str
+
+
+class PublicGetBlockProposalsRequest(Struct):
+    currency: str | UnsetType = UNSET
 
 
 class PublicGetLiveAuctionsResponse(Struct):
@@ -1570,6 +1633,19 @@ class SecurityModuleDetails(Struct):
     subaccount_id: int
 
 
+class SendBlockProposalRequest(Struct):
+    direction: Direction
+    legs: list[PricedLegParamsAndResponse]
+    max_fee: Decimal
+    nonce: str
+    signature: str
+    signature_expiry_sec: int
+    signer: Address
+    subaccount_id: int
+    listed: bool | UnsetType = False
+    recipient_wallet: Address | UnsetType = UNSET
+
+
 class SendQuoteRequest(Struct):
     direction: Direction
     legs: list[PricedLegParamsAndResponse]
@@ -1680,6 +1756,7 @@ class SetSessionKeyRequest(Struct):
 
 
 class SettledTrade(Struct):
+    block_trade_id: str | None
     direction: Direction
     expected_rebate: Decimal
     extra_fee: Decimal
@@ -1708,6 +1785,21 @@ class Severity(StrEnum):
     high = 'high'
 
 
+class SignedBlockTradeSideRequest(Struct):
+    direction: Direction
+    legs: list[PricedLegParamsAndResponse]
+    max_fee: Decimal
+    nonce: str
+    signature: str
+    signature_expiry_sec: int
+    signer: Address
+    subaccount_id: int
+    client: str | UnsetType = 'derive-py'
+    extra_fee: Decimal | UnsetType = Decimal('0')
+    label: str | UnsetType = ''
+    referral_code: str | UnsetType = '0x9135BA0f495244dc0A5F029b25CDE95157Db89AD'
+
+
 class SignedTransferQuoteRequest(Struct):
     direction: Direction
     legs: list[PricedLegParamsAndResponse]
@@ -1717,6 +1809,13 @@ class SignedTransferQuoteRequest(Struct):
     signature_expiry_sec: int
     signer: Address
     subaccount_id: int
+
+
+class SimulateBlockTradeRequest(Struct):
+    direction: Direction
+    legs: list[PricedLegParamsAndResponse]
+    subaccount_id: int
+    extra_fee: Decimal | UnsetType = Decimal('0')
 
 
 class SimulatedCollateralRequest(Struct):
@@ -1815,6 +1914,7 @@ class TimeInForce(StrEnum):
 
 
 class Trade(Struct):
+    block_trade_id: str | None
     direction: Direction
     expected_rebate: Decimal
     extra_fee: Decimal
@@ -1841,6 +1941,7 @@ class Trade(Struct):
 
 
 class TradeHistoryResponse(Struct):
+    block_trade_id: str | None
     direction: Direction
     expected_rebate: Decimal
     extra_fee: Decimal
@@ -2149,6 +2250,22 @@ class VaultSettleResponse(DeleteSubaccountResponse):
     pass
 
 
+class VerifyBlockTradeRequest(Struct):
+    direction: Direction
+    legs: list[PricedLegParamsAndResponse]
+    max_fee: Decimal
+    nonce: str
+    role: LiquidityRole
+    signature: str
+    signature_expiry_sec: int
+    signer: Address
+    subaccount_id: int
+    client: str | UnsetType = 'derive-py'
+    extra_fee: Decimal | UnsetType = Decimal('0')
+    label: str | UnsetType = ''
+    referral_code: str | UnsetType = '0x9135BA0f495244dc0A5F029b25CDE95157Db89AD'
+
+
 class VolSVIParamDataResponse(Struct):
     SVI_a: str
     SVI_b: str
@@ -2178,6 +2295,16 @@ class WithdrawalForwardStatus(StrEnum):
     recovered = 'recovered'
 
 
+class AcceptBlockProposalRequest(Struct):
+    max_fee: Decimal
+    nonce: str
+    proposal_id: str
+    signature: str
+    signature_expiry_sec: int
+    signer: Address
+    subaccount_id: int
+
+
 class Action(Struct):
     data: list[int]
     expiry: int
@@ -2205,6 +2332,49 @@ class AuctionHistory(Struct):
     subaccount_id: int
     tx_hash: str
     end_timestamp: int | None | UnsetType = UNSET
+
+
+class BlockProposalPrivateResponse(Struct):
+    block_trade_id: str | None
+    creation_timestamp: int
+    currency: str
+    direction: Direction
+    expires_at_sec: int
+    last_update_timestamp: int
+    legs: list[PricedLegParamsAndResponse]
+    listed: bool
+    maker_wallet: Address
+    proposal_id: str
+    risk_universe_id: int
+    status: BlockProposalStatus
+    recipient_wallet: Address | None | UnsetType = UNSET
+
+
+class BlockProposalResultPublic(Struct):
+    block_trade_id: str | None
+    creation_timestamp: int
+    currency: str
+    direction: Direction
+    expires_at_sec: int
+    last_update_timestamp: int
+    legs: list[PricedLegParamsAndResponse]
+    listed: bool
+    proposal_id: str
+    risk_universe_id: int
+    status: BlockProposalStatus
+
+
+class BlockTradeExecuteResponse(Struct):
+    block_trade_id: str
+    maker_trades: list[Trade]
+    taker_trades: list[Trade]
+
+
+class BlockTradeHistoryResponse(Struct):
+    block_trade_id: str
+    liquidity_role: LiquidityRole
+    timestamp: int
+    trades: list[TradeHistoryResponse]
 
 
 class BurnSharesRequest(Struct):
@@ -2246,6 +2416,11 @@ class CreateOrderRequest(Struct):
     trigger_price: Decimal | UnsetType = UNSET
     trigger_price_type: TriggerPriceType | UnsetType = UNSET
     trigger_type: TriggerType | UnsetType = UNSET
+
+
+class ExecuteBlockTradeRequest(Struct):
+    maker_params: SignedBlockTradeSideRequest
+    taker_params: SignedBlockTradeSideRequest
 
 
 class ExecuteQuoteRequest(Struct):
@@ -2475,6 +2650,11 @@ class OrderQuoteResponse(Struct):
     invalid_reason: str | None | UnsetType = UNSET
     max_amount: str | None | UnsetType = UNSET
     post_liquidation_price: str | None | UnsetType = UNSET
+
+
+class PaginatedBlockTradesResult(Struct):
+    block_trades: list[BlockTradeHistoryResponse]
+    pagination: Pagination
 
 
 class PaginatedOrdersResult(Struct):
@@ -2865,6 +3045,14 @@ class AssetEntry(Struct):
     address: str
     name: str
     universes: list[AssetUniverse]
+
+
+class BlockProposalGetPublicResponse(Struct):
+    proposals: list[BlockProposalResultPublic]
+
+
+class BlockProposalGetResponse(Struct):
+    proposals: list[BlockProposalPrivateResponse]
 
 
 class Currency(Struct):
