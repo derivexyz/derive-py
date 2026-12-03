@@ -9,6 +9,8 @@ from derive_py.data_types.generated_models import (
     AcceptBlockProposalRequest,
     AggregatedOrdersResult,
     AggregatedTriggerOrdersResult,
+    BatchOrderRequest,
+    BatchOrderResponse,
     BlockProposalGetPublicResponse,
     BlockProposalGetResponse,
     BlockProposalPrivateResponse,
@@ -1476,6 +1478,43 @@ class AsyncPrivateRPC:
 
         return result
 
+    async def batch_order(
+        self,
+        params: BatchOrderRequest,
+    ) -> BatchOrderResponse:
+        """
+        Places, replaces and cancels orders for one subaccount in a single request.
+        `orders` holds post-only limit orders and `cancels` holds open orders to cancel,
+        each by order_id and instrument_name; together they hold 1 to 1000 items. Each
+        order is a signed private/order payload; an order that also sets
+        order_id_to_cancel or nonce_to_cancel replaces that open order, which must be on
+        the same instrument. Every order must use the batch subaccount_id, the same
+        signer, time_in_force post_only and order_type limit, with no trigger or algo
+        fields, reduce_only or is_atomic_signing. The batch is checked as a whole first,
+        including margin for all of its orders together; open orders that it cancels or
+        replaces do not count. If a check fails, no order is placed or cancelled, and
+        the error data names the failing order as `index=<n>` or the failing cancel as
+        `cancel index=<n>`. A batch of cancels alone has no margin check. Otherwise, on
+        each instrument the cancels apply before the orders. Returns one result per
+        order with its nonce, order_id, status (open, rejected with its error, or
+        pending if it had no result yet), final limit_price and cancelled_order_id, and
+        one result per cancel with its order_id and status (cancelled, rejected with its
+        error, or pending). A cancel of an order that is not open on the named
+        instrument is rejected and does not affect the rest of the batch. A replace
+        cancels its old order even when the new order is then rejected. A batch costs 50
+        matching rate-limit points, whatever its size. A batch refused for lack of
+        points costs nothing. Requires Orderbook trade scope for the instrument of every
+        order; a batch of cancels alone requires any trade scope.
+        """
+
+        url = self._endpoints.batch_order
+        data = encode_request(params)
+        message = await self._session._send_request(url, data, headers=self.headers)
+        envelope = decode_envelope(message)
+        result = decode_result(envelope, BatchOrderResponse)
+
+        return result
+
     async def cancel(
         self,
         params: CancelOrderRequest,
@@ -2238,10 +2277,10 @@ class AsyncPrivateRPC:
         can be up to 59 minutes old. Its total cost must be inside the currency's RFQ
         price band. A proposal trades with no broker fee. A wallet can have a limited
         number of open proposals. Returns the proposal with its proposal_id. Its maker
-        and its recipient also receive it on the {wallet}.block_proposals channel. Fails
-        with block_trade_outside_price_band (11123) if the total cost is outside the
-        band, with block_trades_not_available_for_currency (11124) if the currency has
-        no band, with insufficient_funds (11000) if the side does not have enough
+        and its recipient also receive it on the `{wallet}.block_proposals` channel.
+        Fails with block_trade_outside_price_band (11123) if the total cost is outside
+        the band, with block_trades_not_available_for_currency (11124) if the currency
+        has no band, with insufficient_funds (11000) if the side does not have enough
         margin, with block_trade_same_owner (11115) if recipient_wallet is the caller's
         wallet, with non_unique_nonce (11017) if an open proposal already uses the
         nonce, and with rate_limit_exceeded (-32000) if the wallet has too many open

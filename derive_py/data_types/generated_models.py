@@ -60,6 +60,23 @@ class AuctionType(StrEnum):
     insolvent = 'insolvent'
 
 
+class BatchCancelRequest(Struct):
+    instrument_name: str
+    order_id: str
+
+
+class BatchCancelStatus(StrEnum):
+    cancelled = 'cancelled'
+    rejected = 'rejected'
+    pending = 'pending'
+
+
+class BatchOrderStatus(StrEnum):
+    open = 'open'
+    rejected = 'rejected'
+    pending = 'pending'
+
+
 class BatchStatus(StrEnum):
     Batching = 'Batching'
     Executing = 'Executing'
@@ -2334,6 +2351,21 @@ class AuctionHistory(Struct):
     end_timestamp: int | None | UnsetType = UNSET
 
 
+class BatchCancelResult(Struct):
+    order_id: str
+    status: BatchCancelStatus
+    error: RPCError | None | UnsetType = UNSET
+
+
+class BatchOrderResult(Struct):
+    cancelled_order_id: str | None
+    limit_price: Decimal | None
+    nonce: str
+    order_id: str | None
+    status: BatchOrderStatus
+    error: RPCError | None | UnsetType = UNSET
+
+
 class BlockProposalPrivateResponse(Struct):
     block_trade_id: str | None
     creation_timestamp: int
@@ -3045,6 +3077,17 @@ class AssetEntry(Struct):
     address: str
     name: str
     universes: list[AssetUniverse]
+
+
+class BatchOrderRequest(Struct):
+    subaccount_id: int
+    cancels: list[BatchCancelRequest] | UnsetType = UNSET
+    orders: list[ReplaceOrderRequest] | UnsetType = UNSET
+
+
+class BatchOrderResponse(Struct):
+    cancels: list[BatchCancelResult]
+    orders: list[BatchOrderResult]
 
 
 class BlockProposalGetPublicResponse(Struct):

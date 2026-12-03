@@ -97,6 +97,7 @@ class PrivateEndpoints:
     set_session_key = Endpoint("private", "set_session_key")
     set_session_key_debug = Endpoint("private", "set_session_key_debug")
     get_account = Endpoint("private", "get_account")
+    batch_order = Endpoint("private", "batch_order")
     cancel = Endpoint("private", "cancel")
     cancel_algo_order = Endpoint("private", "cancel_algo_order")
     cancel_all = Endpoint("private", "cancel_all")
