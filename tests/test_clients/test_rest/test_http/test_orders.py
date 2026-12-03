@@ -2,7 +2,13 @@
 
 from decimal import Decimal
 
+import pytest
+
 from derive_py.data_types.generated_models import (
+    BatchCancelRequest,
+    BatchCancelStatus,
+    BatchOrderResponse,
+    BatchOrderStatus,
     CancelByInstrumentResponse,
     CancelByLabelResponse,
     CancelByNonceResponse,
@@ -12,7 +18,7 @@ from derive_py.data_types.generated_models import (
     PaginatedOrdersResult,
     ReplaceOrderResponse,
 )
-from tests.conftest import assert_api_calls
+from tests.conftest import BATCH_ORDER_MATCHING_POINTS, RATE_LIMIT_WINDOW_SEC, assert_api_calls
 
 
 def _create_order(
@@ -113,3 +119,37 @@ def test_orders_replace(client_admin_wallet):
             order_id_to_cancel=order_id,
         )
     assert isinstance(replace, ReplaceOrderResponse)
+
+
+def test_orders_batch(client_admin_wallet):
+    account = client_admin_wallet.account.get()
+    budget = account.websocket_matching_tps * RATE_LIMIT_WINDOW_SEC
+    if budget < BATCH_ORDER_MATCHING_POINTS:
+        pytest.skip(
+            f"test wallet's matching budget is {budget} points a window; a batch costs {BATCH_ORDER_MATCHING_POINTS}"
+        )
+    to_replace = _create_order(client_admin_wallet)
+    to_cancel = _create_order(client_admin_wallet)
+    signed = [
+        client_admin_wallet.orders.sign_batch_order(
+            amount=Decimal("0.10"),
+            direction=Direction.buy,
+            instrument_name="ETH-PERP",
+            limit_price=Decimal("200.00"),
+        ),
+        client_admin_wallet.orders.sign_batch_order(
+            amount=to_replace.amount,
+            direction=to_replace.direction,
+            instrument_name=to_replace.instrument_name,
+            limit_price=to_replace.limit_price,
+            order_id_to_cancel=to_replace.order_id,
+        ),
+    ]
+    cancels = [BatchCancelRequest(instrument_name=to_cancel.instrument_name, order_id=to_cancel.order_id)]
+    with assert_api_calls(client_admin_wallet, expected=1):
+        result = client_admin_wallet.orders.batch(orders=signed, cancels=cancels)
+    assert isinstance(result, BatchOrderResponse)
+    assert len(result.orders) == 2 and len(result.cancels) == 1
+    assert all(r.status != BatchOrderStatus.rejected for r in result.orders), result.orders
+    assert result.cancels[0].status != BatchCancelStatus.rejected, result.cancels
+    assert to_replace.order_id in {r.cancelled_order_id for r in result.orders}
