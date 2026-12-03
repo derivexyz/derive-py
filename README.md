@@ -153,6 +153,7 @@ All three expose the same operations:
 | `client.positions` | Open positions and position transfers |
 | `client.collateral` | Balances, margin, withdrawals, spot transfers |
 | `client.rfq` | Taker and maker RFQ flows |
+| `client.block_trades` | Block trades agreed off the platform: signed sides, proposals, settlement |
 | `client.history` | Trades, orders, deposits, withdrawals, funding, interest |
 | `client.mmp` | Market maker protection config and reset |
 | `client.vaults` | Shareholder and curator operations |
