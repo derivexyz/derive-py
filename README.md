@@ -153,6 +153,7 @@ All three expose the same operations:
 | `client.positions` | Open positions and position transfers |
 | `client.collateral` | Balances, margin, withdrawals, spot transfers |
 | `client.rfq` | Taker and maker RFQ flows |
+| `client.block_trades` | Block trades agreed off the platform: signed sides, proposals, settlement |
 | `client.history` | Trades, orders, deposits, withdrawals, funding, interest |
 | `client.mmp` | Market maker protection config and reset |
 | `client.vaults` | Shareholder and curator operations |
@@ -257,13 +258,17 @@ make tests              # hits the live testnet API
 make all                # everything CI runs, in the order CI runs it
 ```
 
-`make all` regenerates the client from the published specs, the API reference
-and the generated blocks in this README, then formats, lints, type checks and
-tests. CI runs the same targets and fails on a dirty tree, so run it before
-pushing and commit whatever it regenerates.
+`make all` regenerates the client from the committed specs in `specs/`, the API
+reference and the generated blocks in this README, then formats, lints, type
+checks and tests. CI runs the same targets and fails on a dirty tree or an
+uncommitted generated file, so run it before pushing and commit whatever it
+regenerates. Neither fetches the specs or the ABIs: a weekly workflow opens an
+issue when the ones Derive publishes differ from the committed ones.
 
 ```bash
-make codegen-all        # regenerate models, API and tests from the specs
+make fetch-specs        # take the specs Derive publishes into specs/
+make download-abis      # take the contract ABIs into derive_py/data/abis/
+make codegen-all        # regenerate models, API and tests from specs/
 make docs               # regenerate the README blocks and build the site
 make demo               # re-record the CLI gif, needs cowsay, gum, asciinema, agg
 ```

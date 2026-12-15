@@ -6,9 +6,12 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, List, Optional
 
 from derive_py._clients.utils import unset_if_none
-from derive_py._web3.action_signing import TradeModuleData
+from derive_py._web3.action_signing import SignedAction, TradeModuleData
 from derive_py.config import INT64_MAX
 from derive_py.data_types.generated_models import (
+    BatchCancelRequest,
+    BatchOrderRequest,
+    BatchOrderResponse,
     CancelAllRequest,
     CancelByInstrumentRequest,
     CancelByInstrumentResponse,
@@ -78,38 +81,21 @@ class OrderOperations:
         """
 
         subaccount_id = self._subaccount.id
-
-        instrument = self._subaccount.markets._get_cached_instrument(instrument_name=instrument_name)
-        asset_address = instrument.base_asset_address
-        sub_id = int(instrument.base_asset_sub_id)
-
-        amount = Decimal(amount).quantize(Decimal(instrument.amount_step))
-        limit_price = Decimal(limit_price).quantize(Decimal(instrument.tick_size))
-
-        is_bid = direction == Direction.buy
-        module_data = TradeModuleData(
-            asset_address=asset_address,
-            sub_id=sub_id,
-            limit_price=limit_price,
-            amount=amount,
-            max_fee=max_fee,
-            recipient_id=subaccount_id,
-            is_bid=is_bid,
-        )
-
-        module_address = self._subaccount._config.contracts.TRADE_MODULE
-        signed_action = self._subaccount.sign_action(
-            nonce=nonce,
-            module_address=module_address,
-            module_data=module_data,
-            signature_expiry_sec=signature_expiry_sec,
-        )
-
-        params = CreateOrderRequest(
+        signed_action = self._sign_order(
             amount=amount,
             direction=direction,
             instrument_name=instrument_name,
             limit_price=limit_price,
+            max_fee=max_fee,
+            signature_expiry_sec=signature_expiry_sec,
+            nonce=nonce,
+        )
+
+        params = CreateOrderRequest(
+            amount=signed_action.module_data.amount,
+            direction=direction,
+            instrument_name=instrument_name,
+            limit_price=signed_action.module_data.limit_price,
             max_fee=max_fee,
             nonce=str(signed_action.nonce),
             signature=signed_action.signature,
@@ -302,38 +288,21 @@ class OrderOperations:
             raise ValueError("Replace requires exactly one of nonce_to_cancel or order_id_to_cancel (but not both).")
 
         subaccount_id = self._subaccount.id
-
-        instrument = self._subaccount.markets._get_cached_instrument(instrument_name=instrument_name)
-        asset_address = instrument.base_asset_address
-        sub_id = int(instrument.base_asset_sub_id)
-
-        amount = Decimal(amount).quantize(Decimal(instrument.amount_step))
-        limit_price = Decimal(limit_price).quantize(Decimal(instrument.tick_size))
-
-        is_bid = direction == Direction.buy
-        module_data = TradeModuleData(
-            asset_address=asset_address,
-            sub_id=sub_id,
-            limit_price=limit_price,
-            amount=amount,
-            max_fee=max_fee,
-            recipient_id=subaccount_id,
-            is_bid=is_bid,
-        )
-
-        module_address = self._subaccount._config.contracts.TRADE_MODULE
-        signed_action = self._subaccount.sign_action(
-            nonce=nonce,
-            module_address=module_address,
-            module_data=module_data,
-            signature_expiry_sec=signature_expiry_sec,
-        )
-
-        params = ReplaceOrderRequest(
+        signed_action = self._sign_order(
             amount=amount,
             direction=direction,
             instrument_name=instrument_name,
             limit_price=limit_price,
+            max_fee=max_fee,
+            signature_expiry_sec=signature_expiry_sec,
+            nonce=nonce,
+        )
+
+        params = ReplaceOrderRequest(
+            amount=signed_action.module_data.amount,
+            direction=direction,
+            instrument_name=instrument_name,
+            limit_price=signed_action.module_data.limit_price,
             max_fee=max_fee,
             nonce=str(signed_action.nonce),
             signature=signed_action.signature,
@@ -357,3 +326,123 @@ class OrderOperations:
         )
         result = self._subaccount._private_api.rpc.replace(params)
         return result
+
+    def sign_batch_order(
+        self,
+        *,
+        amount: Decimal,
+        direction: Direction,
+        instrument_name: str,
+        limit_price: Decimal,
+        max_fee: Decimal = Decimal("1000"),
+        nonce: Optional[int] = None,
+        signature_expiry_sec: Optional[int] = None,
+        expected_filled_amount: Optional[Decimal] = None,
+        extra_fee: Optional[Decimal] = None,
+        label: str = "",
+        mmp: bool = False,
+        nonce_to_cancel: Optional[int] = None,
+        order_id_to_cancel: Optional[str] = None,
+        reject_post_only: Optional[bool] = None,
+        reject_timestamp: int = INT64_MAX,
+    ) -> ReplaceOrderRequest:
+        """
+        Sign one order of a batch without sending it: a post-only limit order, or a
+        replace of an open order on the same instrument when nonce_to_cancel or
+        order_id_to_cancel is set. The result is what batch() takes in `orders`.
+
+        Amount and limit_price are quantized to the instrument, which must be in the
+        markets cache.
+        """
+
+        if nonce_to_cancel is not None and order_id_to_cancel is not None:
+            raise ValueError("A batch order replaces by at most one of nonce_to_cancel or order_id_to_cancel.")
+
+        signed_action = self._sign_order(
+            amount=amount,
+            direction=direction,
+            instrument_name=instrument_name,
+            limit_price=limit_price,
+            max_fee=max_fee,
+            signature_expiry_sec=signature_expiry_sec,
+            nonce=nonce,
+        )
+
+        return ReplaceOrderRequest(
+            amount=signed_action.module_data.amount,
+            direction=direction,
+            instrument_name=instrument_name,
+            limit_price=signed_action.module_data.limit_price,
+            max_fee=max_fee,
+            nonce=str(signed_action.nonce),
+            signature=signed_action.signature,
+            signature_expiry_sec=signed_action.signature_expiry_sec,
+            signer=signed_action.signer,
+            subaccount_id=self._subaccount.id,
+            expected_filled_amount=unset_if_none(expected_filled_amount),
+            extra_fee=unset_if_none(extra_fee),
+            label=label,
+            mmp=mmp,
+            nonce_to_cancel=unset_if_none(None if nonce_to_cancel is None else str(nonce_to_cancel)),
+            order_id_to_cancel=unset_if_none(order_id_to_cancel),
+            order_type=OrderType.limit,
+            reject_post_only=unset_if_none(reject_post_only),
+            reject_timestamp=reject_timestamp,
+            time_in_force=TimeInForce.post_only,
+        )
+
+    def batch(
+        self,
+        *,
+        orders: Optional[List[ReplaceOrderRequest]] = None,
+        cancels: Optional[List[BatchCancelRequest]] = None,
+    ) -> BatchOrderResponse:
+        """
+        Place, replace and cancel orders on this subaccount in one request.
+
+        `orders` come from sign_batch_order(), all with the same signer; `cancels` name
+        open orders by order_id and instrument_name. Together they hold 1 to 1000 items.
+        The batch is checked as a whole, margin included: if a check fails, nothing is
+        placed or cancelled. Past that, each order and cancel has its own result and
+        status, and one can be rejected while the rest apply. Costs 50 matching
+        rate-limit points whatever its size.
+        """
+
+        params = BatchOrderRequest(
+            subaccount_id=self._subaccount.id,
+            orders=unset_if_none(orders),
+            cancels=unset_if_none(cancels),
+        )
+        result = self._subaccount._private_api.rpc.batch_order(params)
+        return result
+
+    def _sign_order(
+        self,
+        *,
+        amount: Decimal,
+        direction: Direction,
+        instrument_name: str,
+        limit_price: Decimal,
+        max_fee: Decimal,
+        signature_expiry_sec: Optional[int],
+        nonce: Optional[int],
+    ) -> SignedAction[TradeModuleData]:
+        """Sign a trade module order. The signed module data carries amount and
+        limit_price quantized to the instrument, which is what the request must send."""
+
+        instrument = self._subaccount.markets._get_cached_instrument(instrument_name=instrument_name)
+        module_data = TradeModuleData(
+            asset_address=instrument.base_asset_address,
+            sub_id=int(instrument.base_asset_sub_id),
+            limit_price=Decimal(limit_price).quantize(Decimal(instrument.tick_size)),
+            amount=Decimal(amount).quantize(Decimal(instrument.amount_step)),
+            max_fee=max_fee,
+            recipient_id=self._subaccount.id,
+            is_bid=direction == Direction.buy,
+        )
+        return self._subaccount.sign_action(
+            nonce=nonce,
+            module_address=self._subaccount._config.contracts.TRADE_MODULE,
+            module_data=module_data,
+            signature_expiry_sec=signature_expiry_sec,
+        )
