@@ -11,8 +11,8 @@ SPECS_DIR = REPO_ROOT / "specs"
 DERIVE_CLIENT_DIR = REPO_ROOT / "derive_py"
 
 # ---------------------------------------------------------------------------
-# Source specs. Fetched via the curl commands documented in `make
-# generate-models` itself (see Makefile). Names must match exactly.
+# Source specs, committed. Fetched only by `make fetch-specs` (see
+# Makefile). Names must match exactly.
 # ---------------------------------------------------------------------------
 OPENAPI_SPEC = SPECS_DIR / "openapi.json"
 SUBSCRIPTIONS_ASYNCAPI = SPECS_DIR / "subscriptions.json"
