@@ -1,0 +1,107 @@
+name: Upstream
+
+# Catches a change Derive publishes to its specs or contract ABIs, which no PR
+# check would surface: those generate from the committed copies and fetch neither.
+on:
+  schedule:
+    - cron: "18 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.changed.outputs.changed }}
+
+    steps:
+      # The released client; dev exists only while a PR is open.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install and configure Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: "2.1.3"
+          virtualenvs-create: true
+          virtualenvs-in-project: false
+          virtualenvs-path: ~/my-custom-path
+          installer-parallel: true
+
+      - name: Install Packages
+        run: poetry install -v
+
+      # Specs before ABIs, so an unreachable RPC endpoint cannot hide a spec change.
+      - name: Fetch specs
+        run: poetry run make fetch-specs
+
+      - name: Codegen
+        run: poetry run make codegen-all
+
+      - name: Download ABIs
+        run: poetry run make download-abis
+
+      - name: Changed
+        id: changed
+        if: always()
+        run: |
+          delimiter="changed_$(openssl rand -hex 8)"
+          {
+            echo "changed<<$delimiter"
+            git status --porcelain --untracked-files=all -- specs derive_py tests
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Diff Check
+        run: poetry run make check_diff
+
+  # The only job holding a token that can write issues, and it runs none of the repository's code.
+  report:
+    needs: [check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      issues: write
+
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      # A failure opens one issue and comments on it while it stays open; a clean run closes it.
+      - name: Failure issue
+        env:
+          CHECK: ${{ needs.check.result }}
+          CHANGED: ${{ needs.check.outputs.changed }}
+        run: |
+          title="Scheduled upstream check failed"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$CHECK" = failure ]; then
+            if [ -n "$CHANGED" ]; then
+              body=$(printf 'upstream: %s. %s\n\nChanged against main:\n\n%s\n' "$CHECK" "$RUN_URL" "$(printf '%s\n' "$CHANGED" | sed 's/^/    /')")
+            else
+              body="upstream: $CHECK, nothing changed against main. $RUN_URL"
+            fi
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body "Failed again: $body"
+            else
+              gh issue create --title "$title" --body "$body"
+            fi
+          elif [ "$CHECK" = success ]; then
+            if [ -n "$number" ]; then gh issue close "$number" --comment "Passed: $RUN_URL"; fi
+          else
+            echo "upstream: $CHECK; no issue changed"
+          fi

@@ -208,6 +208,7 @@ from derive_py.data_types.generated_models import (
     QuoteSendDebugResult,
     RateLimitResult,
     Referrer,
+    RegionStatusResponse,
     RegisterBridgeDepositParams,
     RegisterDepositAddressParams,
     RegisterDepositAddressResult,
@@ -724,6 +725,23 @@ class PublicRPC:
         method = "public/get_live_incidents"
         envelope = await self._session._send_request(method, params=params)
         result = decode_result(envelope, GetLiveIncidentsResponse)
+
+        return result
+
+    async def get_region_status(
+        self,
+        params: EmptyRequest,
+    ) -> RegionStatusResponse:
+        """
+        Returns the caller's IP address, its country code and a region status. The
+        status is `geoblocked` if the exchange refuses private write requests from this
+        region, and `ok` if not. A request from a sanctioned region fails with
+        ofac_blocked (16002). Takes no parameters and requires no authentication.
+        """
+
+        method = "public/get_region_status"
+        envelope = await self._session._send_request(method, params=params)
+        result = decode_result(envelope, RegionStatusResponse)
 
         return result
 

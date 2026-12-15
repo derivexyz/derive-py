@@ -1497,6 +1497,17 @@ class Referrer(Struct):
     receiving_wallet: str | None | UnsetType = UNSET
 
 
+class RegionStatus(StrEnum):
+    ok = 'ok'
+    geoblocked = 'geoblocked'
+
+
+class RegionStatusResponse(Struct):
+    country: str
+    ip: str
+    status: RegionStatus
+
+
 class RegisterBridgeDepositParams(Struct):
     bridge_token: str
     bridge_token_decimals: int
