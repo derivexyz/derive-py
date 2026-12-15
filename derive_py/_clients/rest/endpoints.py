@@ -56,6 +56,7 @@ class PublicEndpoints:
     decode_action = Endpoint("public", "decode_action")
     getRateLimits = Endpoint("public", "getRateLimits")
     get_live_incidents = Endpoint("public", "get_live_incidents")
+    get_region_status = Endpoint("public", "get_region_status")
     get_time = Endpoint("public", "get_time")
     get_transaction = Endpoint("public", "get_transaction")
     get_all_currencies = Endpoint("public", "get_all_currencies")

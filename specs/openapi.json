@@ -6776,6 +6776,57 @@
         }
       }
     },
+    "/public/get_region_status": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "public/get_region_status",
+        "operationId": "public_get_region_status",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegionStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON-RPC error (see Error Codes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/RPCError"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns the caller's IP address, its country code and a region status. The status is `geoblocked` if the exchange refuses private write requests from this region, and `ok` if not. A request from a sanctioned region fails with ofac_blocked (16002). Takes no parameters and requires no authentication.",
+        "x-rate-limit-class": "non_matching",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/get_time": {
       "post": {
         "tags": [
@@ -17187,6 +17238,34 @@
           }
         }
       },
+      "RegionStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "geoblocked"
+        ]
+      },
+      "RegionStatusResponse": {
+        "type": "object",
+        "required": [
+          "country",
+          "ip",
+          "status"
+        ],
+        "properties": {
+          "country": {
+            "description": "Two-letter country code of the caller's IP.",
+            "type": "string"
+          },
+          "ip": {
+            "description": "Caller's IP address, as the exchange sees it.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegionStatus"
+          }
+        }
+      },
       "RegisterBridgeDepositParams": {
         "description": "What the client sent and was quoted.",
         "type": "object",
@@ -21837,7 +21916,7 @@
             ]
           },
           "hold_reason": {
-            "description": "`no_route`, `route_unavailable`, `external_only` or `dust`; set only when `held`.",
+            "description": "`no_route`, `route_unavailable` or `dust`; set only when `held`.",
             "type": [
               "string",
               "null"
