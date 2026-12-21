@@ -123,11 +123,28 @@ docs: clean-docs
 	poetry run mkdocs build --site-dir site
 
 
+# The only targets that reach the network for the client's inputs are
+# fetch-specs and download-abis. CI's checks run neither: they generate from
+# the committed specs and ABIs, and .github/workflows/upstream.yaml runs both
+# on a schedule to report when Derive's published ones differ.
+SPEC_URL := https://docs.derive.xyz
+
+# All three specs are fetched and parsed before any replaces its committed copy.
+.PHONY: fetch-specs
+fetch-specs:
+	@set -e; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	for spec in openapi.json:openapi.json websocket.asyncapi.json:websocket.json subscriptions.asyncapi.json:subscriptions.json; do \
+		url="$(SPEC_URL)/$${spec%%:*}"; \
+		echo "Fetching $$url"; \
+		curl -sSfL --max-time 60 -o "$$tmp/raw" "$$url"; \
+		poetry run python scripts/pretty-json.py < "$$tmp/raw" > "$$tmp/$${spec##*:}"; \
+	done; \
+	mv "$$tmp/openapi.json" "$$tmp/websocket.json" "$$tmp/subscriptions.json" specs/
+
 .PHONY: generate-models
 generate-models:
-	curl https://docs.derive.xyz/openapi.json | poetry run python scripts/pretty-json.py > specs/openapi.json
-	curl https://docs.derive.xyz/websocket.asyncapi.json | poetry run python scripts/pretty-json.py > specs/websocket.json
-	curl https://docs.derive.xyz/subscriptions.asyncapi.json | poetry run python scripts/pretty-json.py > specs/subscriptions.json
 	poetry run python scripts/patch_spec.py specs/openapi.json
 	poetry run python scripts/extract-asyncapi-schemas.py
 	poetry run python scripts/generate_models.py
@@ -196,13 +213,17 @@ install-osv-scanner:
 	echo "$$dir" >> "$$GITHUB_PATH"
 
 
+# A file codegen or download-abis wrote but nobody committed is a difference too,
+# which git diff does not show.
 .PHONY: check_diff
 check_diff:
 	@git diff --exit-code
+	@untracked=$$(git ls-files --others --exclude-standard -- derive_py tests specs); \
+	if [ -n "$$untracked" ]; then echo "Not committed:"; echo "$$untracked"; exit 1; fi
 
 .PHONY: demo
 demo:
 	poetry run bash scripts/demos/all.sh
 
 .PHONY: all
-all: download-abis codegen-all fmt lint deptry audit typecheck docs tests
+all: codegen-all fmt lint deptry audit typecheck docs tests

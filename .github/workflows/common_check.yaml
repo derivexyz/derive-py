@@ -36,14 +36,13 @@ jobs:
       # Every target of `make all`, one step each, so a failure names itself.
       # Steps stop at the first failure. Keep this list and `make all` in step:
       # scripts/hooks/pre-push reads the run commands straight out of this file.
+      # Codegen works from the committed specs and ABIs and fetches neither, so
+      # a change Derive publishes cannot fail a PR; upstream.yaml reports it.
       - name: Install Packages
         run: poetry install -v
 
       - name: Install osv-scanner
         run: make install-osv-scanner
-
-      - name: Download ABIs
-        run: poetry run make download-abis
 
       - name: Codegen
         run: poetry run make codegen-all

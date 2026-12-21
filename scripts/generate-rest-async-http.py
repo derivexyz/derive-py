@@ -51,6 +51,8 @@ SYNC_METHODS = {
     "_sign_quote",
     "_sign_execution",
     "sign_side",
+    "_sign_order",
+    "sign_batch_order",
     "for_wallet",
     "for_subaccount",
 }

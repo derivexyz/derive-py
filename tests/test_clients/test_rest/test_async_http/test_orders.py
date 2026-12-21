@@ -5,6 +5,10 @@ from decimal import Decimal
 import pytest
 
 from derive_py.data_types.generated_models import (
+    BatchCancelRequest,
+    BatchCancelStatus,
+    BatchOrderResponse,
+    BatchOrderStatus,
     CancelByInstrumentResponse,
     CancelByLabelResponse,
     CancelByNonceResponse,
@@ -14,6 +18,7 @@ from derive_py.data_types.generated_models import (
     PaginatedOrdersResult,
     ReplaceOrderResponse,
 )
+from derive_py.exceptions import DeriveJSONRPCError
 from tests.conftest import assert_api_calls
 
 
@@ -125,3 +130,42 @@ async def test_orders_replace(client_admin_wallet):
             order_id_to_cancel=order_id,
         )
     assert isinstance(replace, ReplaceOrderResponse)
+
+
+@pytest.mark.asyncio
+async def test_orders_batch(client_admin_wallet):
+    to_replace = await _create_order(client_admin_wallet)
+    to_cancel = await _create_order(client_admin_wallet)
+    signed = [
+        client_admin_wallet.orders.sign_batch_order(
+            amount=Decimal("0.10"),
+            direction=Direction.buy,
+            instrument_name="ETH-PERP",
+            limit_price=Decimal("200.00"),
+        ),
+        client_admin_wallet.orders.sign_batch_order(
+            amount=to_replace.amount,
+            direction=to_replace.direction,
+            instrument_name=to_replace.instrument_name,
+            limit_price=to_replace.limit_price,
+            order_id_to_cancel=to_replace.order_id,
+        ),
+    ]
+    cancels = [BatchCancelRequest(instrument_name=to_cancel.instrument_name, order_id=to_cancel.order_id)]
+    try:
+        with assert_api_calls(client_admin_wallet, expected=1):
+            result = await client_admin_wallet.orders.batch(orders=signed, cancels=cancels)
+    except DeriveJSONRPCError as e:
+        # The matching limiter refuses with code -32000 and a message naming "<wallet>-matching".
+        if e.rpc_error.code == -32000 and e.rpc_error.message.endswith("-matching"):
+            pytest.fail(
+                f"batch refused by the wallet's matching rate limit ({e.rpc_error.data}). A batch costs more "
+                "matching points than an order, and a window holds matching TPS x 5s of them. If this persists "
+                "across reruns, ask Derive to raise the test wallet's matching TPS on testnet."
+            )
+        raise
+    assert isinstance(result, BatchOrderResponse)
+    assert len(result.orders) == 2 and len(result.cancels) == 1
+    assert all(r.status != BatchOrderStatus.rejected for r in result.orders), result.orders
+    assert result.cancels[0].status != BatchCancelStatus.rejected, result.cancels
+    assert to_replace.order_id in {r.cancelled_order_id for r in result.orders}
